@@ -457,6 +457,11 @@ class Tests(unittest.TestCase):
         self.assertEqual(find_suggestions(['src/id-lang.map']),
                          (['recursive-include src *.map'], []))
 
+    def test_find_suggestions_for_config_names_with_whitespace(self):
+        from check_manifest import find_suggestions
+        self.assertEqual(find_suggestions(['build notes.cfg', 'app settings.ini']),
+                         (['include *.cfg', 'include *.ini'], []))
+
     def test_is_package(self):
         from check_manifest import is_package
         j = os.path.join
@@ -1735,6 +1740,16 @@ class TestCheckManifest(unittest.TestCase):
         self.assertIn(
             "don't know how to come up with rules matching any of the files, sorry!",
             sys.stdout.getvalue())
+
+    def test_suggestions_create_handles_config_name_with_spaces(self):
+        from check_manifest import check_manifest
+        self._create_repo_with_code()
+        self._add_to_vcs('build notes.cfg')
+        self.assertFalse(check_manifest(create=True))
+        with open('MANIFEST.in') as f:
+            self.assertEqual(f.read(), 'include *.cfg\n')
+        self._vcs._add_to_vcs(['MANIFEST.in'])
+        self.assertTrue(check_manifest(), sys.stderr.getvalue())
 
     def test_suggestions_some_unknown_patterns(self):
         from check_manifest import check_manifest
