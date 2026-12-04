@@ -165,6 +165,7 @@ def run(
     encoding: str | None = None,
     decode: Literal[True] = True,
     cwd: str | None = None,
+    env: dict[str, str] | None = None,
 ) -> str:
     ...
 
@@ -176,6 +177,7 @@ def run(
     encoding: str | None = None,
     decode: Literal[False],
     cwd: str | None = None,
+    env: dict[str, str] | None = None,
 ) -> bytes:
     ...
 
@@ -186,6 +188,7 @@ def run(
     encoding: str | None = None,
     decode: bool = True,
     cwd: str | None = None,
+    env: dict[str, str] | None = None,
 ) -> str | bytes:
     """Run a command [cmd, arg1, arg2, ...].
 
@@ -198,7 +201,7 @@ def run(
     try:
         pipe = subprocess.Popen(command, stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, cwd=cwd)
+                                stderr=subprocess.PIPE, cwd=cwd, env=env)
     except OSError as e:
         raise Failure(f"could not run {command}: {e}")
     output, stderr = pipe.communicate()
@@ -975,7 +978,13 @@ def should_use_pep_517() -> bool:
     return True
 
 
-def build_sdist(tempdir: str, python: str = sys.executable, build_isolation: bool = True) -> None:
+def build_sdist(
+    tempdir: str,
+    python: str = sys.executable,
+    build_isolation: bool = True,
+    *,
+    env: dict[str, str] | None = None,
+) -> None:
     """Build a source distribution in a temporary directory.
 
     Should be run with the current working directory inside the Python package
@@ -990,9 +999,9 @@ def build_sdist(tempdir: str, python: str = sys.executable, build_isolation: boo
         cmd = [python, '-m', 'build', '--sdist', '.', '--outdir', tempdir]
         if not build_isolation:
             cmd.append('--no-isolation')
-        run(cmd)
     else:
-        run([python, 'setup.py', 'sdist', '-d', tempdir])
+        cmd = [python, 'setup.py', 'sdist', '-d', tempdir]
+    run(cmd, env=env)
 
 
 def check_manifest(
@@ -1057,8 +1066,9 @@ def check_manifest(
             ui.info_begin("building a clean sdist")
             with cd(tempsourcedir):
                 with mkdtemp('-sdist') as tempdir:
-                    os.environ['SETUPTOOLS_SCM_PRETEND_VERSION'] = version
-                    build_sdist(tempdir, python=python, build_isolation=build_isolation)
+                    env = os.environ.copy()
+                    env['SETUPTOOLS_SCM_PRETEND_VERSION'] = version
+                    build_sdist(tempdir, python=python, build_isolation=build_isolation, env=env)
                     sdist_filename = get_one_file_in(tempdir)
                     ui.info_continue(": %s" % os.path.basename(sdist_filename))
                     clean_sdist_files = get_sdist_file_list(sdist_filename, ignore)

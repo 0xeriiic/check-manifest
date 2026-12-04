@@ -627,10 +627,18 @@ class Tests(unittest.TestCase):
             ]
             build-backend = "setuptools.build_meta"
         '''))
+        self.create_file(os.path.join(src_dir, 'setup.py'), textwrap.dedent('''
+            import os
+            from setuptools import setup
+
+            assert os.environ['CHECK_MANIFEST_TEST_BUILD'] == 'child'
+            setup(name='sample', version='1.2.3')
+        '''))
         out_dir = self.make_temp_dir()
         python = os.path.abspath(sys.executable)
+        env = dict(os.environ, CHECK_MANIFEST_TEST_BUILD='child')
         with cd(src_dir):
-            build_sdist(out_dir, python=python, build_isolation=build_isolation)
+            build_sdist(out_dir, python=python, build_isolation=build_isolation, env=env)
         self.assertTrue(get_one_file_in(out_dir))
 
     def test_build_sdist_pep517_isolated(self):
@@ -1648,6 +1656,29 @@ class TestCheckManifest(unittest.TestCase):
         from check_manifest import check_manifest
         self._create_repo_with_code()
         self.assertTrue(check_manifest(), sys.stderr.getvalue())
+
+    def test_scm_version_override_only_applies_to_clean_build(self):
+        from check_manifest import check_manifest
+        self._create_repo_with_code()
+        with open('.source-marker', 'w'):
+            pass
+        self._add_to_vcs('setup.py', textwrap.dedent('''
+            import os
+            from setuptools import setup
+
+            if not os.path.exists('.source-marker'):
+                assert os.environ['SETUPTOOLS_SCM_PRETEND_VERSION'] == '1.2.3'
+            setup(name='sample', version='1.2.3', py_modules=['sample'])
+        '''))
+        name = 'SETUPTOOLS_SCM_PRETEND_VERSION'
+        for original in (None, '9.8.7'):
+            with self.subTest(original=original), mock.patch.dict(os.environ):
+                if original is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = original
+                self.assertTrue(check_manifest(), sys.stderr.getvalue())
+                self.assertEqual(os.environ.get(name), original)
 
     def test_relative_pathname(self):
         from check_manifest import check_manifest
